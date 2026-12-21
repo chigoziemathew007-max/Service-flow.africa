@@ -1,0 +1,770 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Core Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'michealegbosionu@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidCurrency(val) {
+      return val in ['NGN', 'GHS', 'KES', 'UGX', 'ZAR'];
+    }
+
+    function isValidCountry(val) {
+      return val in ['NG', 'GH', 'KE', 'UG', 'ZA'];
+    }
+
+    function isBusinessOwner(businessId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/businesses/$(businessId)) &&
+        get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == request.auth.uid;
+    }
+
+    function isBusinessMember(businessId) {
+      return isSignedIn() && (
+        isBusinessOwner(businessId) ||
+        exists(/databases/$(database)/documents/businesses/$(businessId)/members/$(request.auth.uid))
+      );
+    }
+
+    // ---------- Entity Validators ----------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'suspended', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoUrl', 'activeBusinessId', 'referredByCode', 'suspended', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isStr(data.email, 3, 160) &&
+        isStr(data.displayName, 1, 120) &&
+        isOptStr(data, 'photoUrl', 500) &&
+        isOptStr(data, 'activeBusinessId', 128) &&
+        isOptStr(data, 'referredByCode', 40) &&
+        data.suspended is bool &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidBusiness(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'slug', 'category', 'country', 'currency', 'planId', 'subscriptionStatus', 'foundingOfferClaimed', 'bookingEnabled', 'onboardingCompleted', 'suspended', 'quoteSeq', 'invoiceSeq', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'slug', 'category', 'country', 'currency', 'address', 'city', 'phone', 'email', 'rcNumber', 'workingHours', 'logoUrl', 'bankName', 'accountName', 'accountNumber', 'paymentInstructions', 'planId', 'subscriptionStatus', 'subscriptionExpiresAt', 'graceEndsAt', 'cancelAtPeriodEnd', 'cancelledAt', 'planDowngradeTo', 'foundingOfferClaimed', 'bookingEnabled', 'onboardingCompleted', 'suspended', 'quoteSeq', 'invoiceSeq', 'referredByCode', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isStr(data.name, 1, 120) &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9-]+$') &&
+        isStr(data.category, 1, 80) &&
+        isValidCountry(data.country) &&
+        isValidCurrency(data.currency) &&
+        isOptStr(data, 'address', 240) &&
+        isOptStr(data, 'city', 80) &&
+        isOptStr(data, 'phone', 40) &&
+        isOptStr(data, 'email', 160) &&
+        isOptStr(data, 'rcNumber', 60) &&
+        isOptStr(data, 'workingHours', 160) &&
+        isOptStr(data, 'logoUrl', 150000) &&
+        isOptStr(data, 'bankName', 80) &&
+        isOptStr(data, 'accountName', 120) &&
+        isOptStr(data, 'accountNumber', 40) &&
+        isOptStr(data, 'paymentInstructions', 400) &&
+        isOptStr(data, 'subscriptionExpiresAt', 60) &&
+        isOptStr(data, 'graceEndsAt', 60) &&
+        (!('cancelAtPeriodEnd' in data) || data.cancelAtPeriodEnd is bool) &&
+        isOptStr(data, 'cancelledAt', 60) &&
+        (!('planDowngradeTo' in data) || data.planDowngradeTo in ['free', 'starter', 'professional', 'business', 'founding']) &&
+        isOptStr(data, 'referredByCode', 40) &&
+        data.planId in ['free', 'starter', 'professional', 'business', 'founding'] &&
+        data.subscriptionStatus in ['free', 'active', 'past_due', 'cancelled', 'expired', 'suspended'] &&
+        data.foundingOfferClaimed is bool &&
+        data.bookingEnabled is bool &&
+        data.onboardingCompleted is bool &&
+        data.suspended is bool &&
+        data.quoteSeq is number && data.quoteSeq >= 0 &&
+        data.invoiceSeq is number && data.invoiceSeq >= 0 &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['businessId', 'ownerId', 'name', 'phone', 'totalBilled', 'totalPaid', 'outstandingBalance', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'ownerId', 'name', 'email', 'phone', 'address', 'notes', 'totalBilled', 'totalPaid', 'outstandingBalance', 'createdAt', 'updatedAt']) &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        isStr(data.name, 1, 120) &&
+        isOptStr(data, 'email', 160) &&
+        isStr(data.phone, 3, 40) &&
+        isOptStr(data, 'address', 240) &&
+        isOptStr(data, 'notes', 1000) &&
+        data.totalBilled is number && data.totalBilled >= 0 &&
+        data.totalPaid is number && data.totalPaid >= 0 &&
+        data.outstandingBalance is number &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidQuotation(data) {
+      return data.keys().hasAll(['businessId', 'ownerId', 'quoteNumber', 'customerId', 'customerName', 'items', 'subtotal', 'discount', 'taxRate', 'taxAmount', 'total', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'ownerId', 'quoteNumber', 'customerId', 'customerName', 'customerPhone', 'customerEmail', 'items', 'subtotal', 'discount', 'taxRate', 'taxAmount', 'total', 'expiryDate', 'terms', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        isStr(data.quoteNumber, 1, 40) &&
+        isStr(data.customerId, 1, 128) &&
+        isStr(data.customerName, 1, 120) &&
+        isOptStr(data, 'customerPhone', 40) &&
+        isOptStr(data, 'customerEmail', 160) &&
+        data.items is list && data.items.size() > 0 && data.items.size() <= 30 && data.items[0] is map &&
+        data.subtotal is number && data.subtotal >= 0 &&
+        data.discount is number && data.discount >= 0 &&
+        data.taxRate is number && data.taxRate >= 0 && data.taxRate <= 100 &&
+        data.taxAmount is number && data.taxAmount >= 0 &&
+        data.total is number && data.total >= 0 &&
+        isOptStr(data, 'expiryDate', 40) &&
+        isOptStr(data, 'terms', 1000) &&
+        data.status in ['draft', 'sent', 'accepted', 'rejected', 'expired'] &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll(['businessId', 'ownerId', 'invoiceNumber', 'customerId', 'customerName', 'items', 'subtotal', 'discount', 'taxRate', 'taxAmount', 'total', 'amountPaid', 'balanceDue', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'ownerId', 'invoiceNumber', 'customerId', 'customerName', 'customerPhone', 'customerEmail', 'items', 'subtotal', 'discount', 'taxRate', 'taxAmount', 'total', 'amountPaid', 'balanceDue', 'dueDate', 'paymentInstructions', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        isStr(data.invoiceNumber, 1, 40) &&
+        isStr(data.customerId, 1, 128) &&
+        isStr(data.customerName, 1, 120) &&
+        isOptStr(data, 'customerPhone', 40) &&
+        isOptStr(data, 'customerEmail', 160) &&
+        data.items is list && data.items.size() > 0 && data.items.size() <= 30 && data.items[0] is map &&
+        data.subtotal is number && data.subtotal >= 0 &&
+        data.discount is number && data.discount >= 0 &&
+        data.taxRate is number && data.taxRate >= 0 && data.taxRate <= 100 &&
+        data.taxAmount is number && data.taxAmount >= 0 &&
+        data.total is number && data.total >= 0 &&
+        data.amountPaid is number && data.amountPaid >= 0 &&
+        data.balanceDue is number &&
+        isOptStr(data, 'dueDate', 40) &&
+        isOptStr(data, 'paymentInstructions', 600) &&
+        data.status in ['draft', 'sent', 'partial', 'paid', 'overdue', 'cancelled'] &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll(['businessId', 'ownerId', 'title', 'customerName', 'priority', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'ownerId', 'title', 'customerId', 'customerName', 'customerPhone', 'assigneeId', 'assigneeName', 'scheduledDate', 'deadline', 'location', 'description', 'priority', 'status', 'notes', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        isStr(data.title, 1, 140) &&
+        isOptStr(data, 'customerId', 128) &&
+        isStr(data.customerName, 1, 120) &&
+        isOptStr(data, 'customerPhone', 40) &&
+        isOptStr(data, 'assigneeId', 128) &&
+        isOptStr(data, 'assigneeName', 120) &&
+        isOptStr(data, 'scheduledDate', 40) &&
+        isOptStr(data, 'deadline', 40) &&
+        isOptStr(data, 'location', 240) &&
+        isOptStr(data, 'description', 1500) &&
+        data.priority in ['low', 'medium', 'high', 'urgent'] &&
+        data.status in ['Pending', 'Scheduled', 'In Progress', 'Completed', 'Cancelled'] &&
+        isOptStr(data, 'notes', 1000) &&
+        isOptStr(data, 'photoUrl', 250000) &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidCustomerPayment(data) {
+      return data.keys().hasAll(['businessId', 'ownerId', 'invoiceId', 'invoiceNumber', 'customerId', 'customerName', 'amount', 'currency', 'method', 'recordedType', 'paidAt', 'createdAt']) &&
+        data.keys().hasOnly(['businessId', 'ownerId', 'invoiceId', 'invoiceNumber', 'customerId', 'customerName', 'amount', 'currency', 'method', 'reference', 'recordedType', 'notes', 'paidAt', 'createdAt']) &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.invoiceId) &&
+        isStr(data.invoiceNumber, 1, 40) &&
+        isStr(data.customerId, 1, 128) &&
+        isStr(data.customerName, 1, 120) &&
+        data.amount is number && data.amount > 0 &&
+        isValidCurrency(data.currency) &&
+        isStr(data.method, 1, 60) &&
+        isOptStr(data, 'reference', 120) &&
+        data.recordedType in ['manual_recorded', 'verified_gateway'] &&
+        isOptStr(data, 'notes', 400) &&
+        isStr(data.paidAt, 1, 40) &&
+        data.createdAt is string;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['businessId', 'ownerId', 'name', 'email', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'ownerId', 'name', 'email', 'phone', 'role', 'status', 'memberUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        isStr(data.name, 1, 120) &&
+        isStr(data.email, 3, 160) &&
+        isOptStr(data, 'phone', 40) &&
+        data.role in ['Owner', 'Administrator', 'Manager', 'Employee'] &&
+        data.status in ['active', 'invited', 'inactive'] &&
+        isOptStr(data, 'memberUid', 128) &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['businessId', 'ownerId', 'name', 'price', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'ownerId', 'name', 'description', 'price', 'duration', 'active', 'createdAt', 'updatedAt']) &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        isStr(data.name, 1, 120) &&
+        isOptStr(data, 'description', 400) &&
+        data.price is number && data.price >= 0 &&
+        isOptStr(data, 'duration', 60) &&
+        data.active is bool &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll(['businessId', 'ownerId', 'slug', 'name', 'category', 'country', 'currency', 'bookingEnabled', 'services', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'ownerId', 'slug', 'name', 'category', 'country', 'currency', 'city', 'phone', 'workingHours', 'logoUrl', 'bookingEnabled', 'services', 'updatedAt']) &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9-]+$') &&
+        isStr(data.name, 1, 120) &&
+        isStr(data.category, 1, 80) &&
+        isValidCountry(data.country) &&
+        isValidCurrency(data.currency) &&
+        isOptStr(data, 'city', 80) &&
+        isOptStr(data, 'phone', 40) &&
+        isOptStr(data, 'workingHours', 160) &&
+        isOptStr(data, 'logoUrl', 150000) &&
+        data.bookingEnabled is bool &&
+        data.services is list && data.services.size() <= 30 &&
+        data.updatedAt is string;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['businessId', 'ownerId', 'businessSlug', 'customerName', 'customerPhone', 'serviceName', 'preferredDate', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'ownerId', 'businessSlug', 'customerName', 'customerPhone', 'customerEmail', 'serviceName', 'preferredDate', 'description', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        data.businessSlug is string && data.businessSlug.size() >= 2 && data.businessSlug.size() <= 80 && data.businessSlug.matches('^[a-z0-9-]+$') &&
+        isStr(data.customerName, 1, 120) &&
+        isStr(data.customerPhone, 5, 40) &&
+        isOptStr(data, 'customerEmail', 160) &&
+        isStr(data.serviceName, 1, 120) &&
+        isStr(data.preferredDate, 1, 40) &&
+        isOptStr(data, 'description', 1000) &&
+        data.status in ['new', 'confirmed', 'converted', 'cancelled'] &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidSubscription(data) {
+      return data.keys().hasAll(['businessId', 'ownerId', 'planId', 'amountNgn', 'amountKobo', 'currency', 'reference', 'status', 'verifiedByServer', 'gateway', 'periodDays', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'ownerId', 'planId', 'amountNgn', 'amountKobo', 'currency', 'reference', 'status', 'verifiedByServer', 'gateway', 'periodDays', 'referredByCode', 'isDirectCustomer', 'ownerRevenueNgn', 'affiliateCommissionNgn', 'createdAt', 'updatedAt']) &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        data.planId in ['starter', 'professional', 'business', 'founding'] &&
+        data.amountNgn is number && data.amountNgn > 0 &&
+        data.amountKobo is number && data.amountKobo == data.amountNgn * 100 &&
+        data.currency == 'NGN' &&
+        isStr(data.reference, 4, 120) &&
+        data.status in ['pending', 'success', 'failed', 'abandoned', 'refunded'] &&
+        data.verifiedByServer is bool &&
+        data.gateway == 'paystack' &&
+        data.periodDays is number && data.periodDays >= 1 && data.periodDays <= 366 &&
+        isOptStr(data, 'referredByCode', 40) &&
+        (!('isDirectCustomer' in data) || data.isDirectCustomer is bool) &&
+        (!('ownerRevenueNgn' in data) || (data.ownerRevenueNgn is number && data.ownerRevenueNgn >= 0)) &&
+        (!('affiliateCommissionNgn' in data) || (data.affiliateCommissionNgn is number && data.affiliateCommissionNgn >= 0)) &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidAffiliate(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'code', 'status', 'commissionRate', 'totalReferred', 'totalEarnedNgn', 'totalPaidNgn', 'pendingWithdrawalNgn', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'code', 'status', 'commissionRate', 'totalReferred', 'totalEarnedNgn', 'totalPaidNgn', 'pendingWithdrawalNgn', 'bankName', 'accountNumber', 'accountName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isStr(data.name, 1, 120) &&
+        isStr(data.email, 3, 160) &&
+        data.code is string && data.code.size() >= 4 && data.code.size() <= 40 && data.code.matches('^[A-Z0-9-]+$') &&
+        data.status in ['pending', 'approved', 'suspended'] &&
+        data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 50 &&
+        data.totalReferred is number && data.totalReferred >= 0 &&
+        data.totalEarnedNgn is number && data.totalEarnedNgn >= 0 &&
+        data.totalPaidNgn is number && data.totalPaidNgn >= 0 &&
+        data.pendingWithdrawalNgn is number && data.pendingWithdrawalNgn >= 0 &&
+        isOptStr(data, 'bankName', 80) &&
+        isOptStr(data, 'accountNumber', 40) &&
+        isOptStr(data, 'accountName', 120) &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll(['affiliateUid', 'affiliateCode', 'referredBusinessId', 'referredBusinessName', 'planId', 'grossAmountNgn', 'commissionAmountNgn', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['affiliateUid', 'affiliateCode', 'referredBusinessId', 'referredBusinessName', 'planId', 'grossAmountNgn', 'commissionAmountNgn', 'status', 'eligibleUntil', 'createdAt']) &&
+        isValidId(data.affiliateUid) &&
+        isStr(data.affiliateCode, 4, 40) &&
+        isValidId(data.referredBusinessId) &&
+        isStr(data.referredBusinessName, 1, 120) &&
+        isStr(data.planId, 1, 40) &&
+        data.grossAmountNgn is number && data.grossAmountNgn >= 0 &&
+        data.commissionAmountNgn is number && data.commissionAmountNgn >= 0 &&
+        data.status in ['signed_up', 'converted', 'paid', 'ineligible'] &&
+        isOptStr(data, 'eligibleUntil', 40) &&
+        data.createdAt is string;
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll(['affiliateUid', 'affiliateEmail', 'amountNgn', 'bankName', 'accountNumber', 'accountName', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['affiliateUid', 'affiliateEmail', 'amountNgn', 'bankName', 'accountNumber', 'accountName', 'status', 'notes', 'transferReference', 'payoutMethod', 'createdAt', 'updatedAt']) &&
+        isValidId(data.affiliateUid) &&
+        isStr(data.affiliateEmail, 3, 160) &&
+        data.amountNgn is number && data.amountNgn >= 1000 &&
+        isStr(data.bankName, 2, 80) &&
+        isStr(data.accountNumber, 5, 40) &&
+        isStr(data.accountName, 2, 120) &&
+        data.status in ['pending', 'approved', 'paid', 'rejected'] &&
+        isOptStr(data, 'notes', 400) &&
+        isOptStr(data, 'transferReference', 120) &&
+        (!('payoutMethod' in data) || data.payoutMethod in ['paystack_transfer', 'manual_bank_transfer']) &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.keys().hasAll(['supportEmail', 'foundingOfferLimit', 'foundingOfferClaimed', 'updatedAt']) &&
+        data.keys().hasOnly(['supportEmail', 'supportPhone', 'supportWhatsApp', 'foundingOfferLimit', 'foundingOfferClaimed', 'updatedAt']) &&
+        isStr(data.supportEmail, 3, 160) &&
+        isOptStr(data, 'supportPhone', 40) &&
+        isOptStr(data, 'supportWhatsApp', 40) &&
+        data.foundingOfferLimit is number && data.foundingOfferLimit >= 0 &&
+        data.foundingOfferClaimed is number && data.foundingOfferClaimed >= 0 &&
+        data.updatedAt is string;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'action', 'targetId', 'targetType', 'details', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'targetId', 'targetType', 'details', 'createdAt']) &&
+        isValidId(data.actorUid) &&
+        isStr(data.actorEmail, 3, 160) &&
+        isStr(data.action, 1, 120) &&
+        isStr(data.targetId, 1, 128) &&
+        isStr(data.targetType, 1, 60) &&
+        isStr(data.details, 0, 600) &&
+        data.createdAt is string;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['ownerId', 'userEmail', 'subject', 'category', 'message', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'businessId', 'userEmail', 'subject', 'category', 'message', 'status', 'adminReply', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isOptStr(data, 'businessId', 128) &&
+        isStr(data.userEmail, 0, 160) &&
+        isStr(data.subject, 1, 140) &&
+        isStr(data.category, 1, 80) &&
+        isStr(data.message, 1, 1500) &&
+        data.status in ['open', 'in_review', 'resolved', 'closed'] &&
+        isOptStr(data, 'adminReply', 1500) &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidRefundRequest(data) {
+      return data.keys().hasAll(['ownerId', 'businessId', 'userEmail', 'reference', 'amountNgn', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'businessId', 'userEmail', 'reference', 'amountNgn', 'reason', 'status', 'adminNotes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.businessId) &&
+        isStr(data.userEmail, 0, 160) &&
+        isStr(data.reference, 3, 120) &&
+        data.amountNgn is number && data.amountNgn >= 0 &&
+        isStr(data.reason, 1, 1000) &&
+        data.status in ['pending', 'approved', 'rejected', 'processed'] &&
+        isOptStr(data, 'adminNotes', 1000) &&
+        data.createdAt is string &&
+        data.updatedAt is string;
+    }
+
+    function isValidSystemEvent(data) {
+      return data.keys().hasAll(['category', 'severity', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['category', 'severity', 'message', 'context', 'actorUid', 'createdAt']) &&
+        data.category in ['auth', 'database', 'payment', 'webhook', 'subscription', 'security'] &&
+        data.severity in ['info', 'warning', 'error', 'critical'] &&
+        isStr(data.message, 1, 300) &&
+        isOptStr(data, 'context', 600) &&
+        isOptStr(data, 'actorUid', 128) &&
+        data.createdAt is string;
+    }
+
+    function isValidAffiliateClick(data) {
+      return data.keys().hasAll(['affiliateCode', 'landingPath', 'createdAt']) &&
+        data.keys().hasOnly(['affiliateCode', 'landingPath', 'createdAt']) &&
+        data.affiliateCode is string && data.affiliateCode.size() >= 4 && data.affiliateCode.size() <= 40 && data.affiliateCode.matches('^[A-Z0-9-]+$') &&
+        isStr(data.landingPath, 1, 160) &&
+        data.createdAt is string;
+    }
+
+    function isValidAdminConfig(data) {
+      return data.keys().hasAll(['defaultAffiliateCommissionRate', 'autoTransfersEnabled', 'updatedAt']) &&
+        data.keys().hasOnly(['defaultAffiliateCommissionRate', 'autoTransfersEnabled', 'updatedAt']) &&
+        data.defaultAffiliateCommissionRate is number && data.defaultAffiliateCommissionRate >= 0 && data.defaultAffiliateCommissionRate <= 50 &&
+        data.autoTransfersEnabled is bool &&
+        data.updatedAt is string;
+    }
+
+    // ---------- Admins ----------
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // ---------- Users ----------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUser(incoming()) && incoming().uid == request.auth.uid && incoming().suspended == false;
+      allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (
+        isAdmin() ||
+        (
+          request.auth.uid == userId &&
+          incoming().uid == existing().uid &&
+          incoming().suspended == existing().suspended &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'activeBusinessId', 'updatedAt'])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ---------- Businesses ----------
+    match /businesses/{businessId} {
+      allow get: if isSignedIn() && isValidId(businessId) && (
+        existing().ownerId == request.auth.uid ||
+        exists(/databases/$(database)/documents/businesses/$(businessId)/members/$(request.auth.uid)) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(businessId) && isValidBusiness(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().planId == 'free' &&
+        incoming().subscriptionStatus == 'free' &&
+        incoming().foundingOfferClaimed == false &&
+        incoming().suspended == false;
+      allow update: if isSignedIn() && isValidId(businessId) && isValidBusiness(incoming()) && (
+        isAdmin() ||
+        (
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().planId == existing().planId &&
+          incoming().subscriptionStatus == existing().subscriptionStatus &&
+          incoming().foundingOfferClaimed == existing().foundingOfferClaimed &&
+          incoming().suspended == existing().suspended &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'slug', 'category', 'country', 'currency', 'address', 'city',
+            'phone', 'email', 'rcNumber', 'workingHours', 'logoUrl', 'bankName',
+            'accountName', 'accountNumber', 'paymentInstructions', 'bookingEnabled',
+            'onboardingCompleted', 'cancelAtPeriodEnd', 'cancelledAt', 'planDowngradeTo',
+            'quoteSeq', 'invoiceSeq', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(businessId);
+
+      // Members subcollection
+      match /members/{memberId} {
+        allow get: if isValidId(businessId) && isValidId(memberId) && (isBusinessMember(businessId) || isAdmin());
+        allow list: if isValidId(businessId) && (isBusinessMember(businessId) || isAdmin());
+        allow create: if isValidId(businessId) && isValidId(memberId) && isValidMember(incoming()) &&
+          incoming().businessId == businessId && (isBusinessOwner(businessId) || isAdmin());
+        allow update: if isValidId(businessId) && isValidId(memberId) && isValidMember(incoming()) &&
+          incoming().businessId == existing().businessId &&
+          incoming().ownerId == existing().ownerId &&
+          (isBusinessOwner(businessId) || isAdmin());
+        allow delete: if isValidId(businessId) && isValidId(memberId) && (isBusinessOwner(businessId) || isAdmin());
+      }
+
+      // Services subcollection
+      match /services/{serviceId} {
+        allow get: if isValidId(businessId) && isValidId(serviceId) && (isBusinessMember(businessId) || isAdmin());
+        allow list: if isValidId(businessId) && (isBusinessMember(businessId) || isAdmin());
+        allow create: if isValidId(businessId) && isValidId(serviceId) && isValidService(incoming()) &&
+          incoming().businessId == businessId && (isBusinessOwner(businessId) || isAdmin());
+        allow update: if isValidId(businessId) && isValidId(serviceId) && isValidService(incoming()) &&
+          incoming().businessId == existing().businessId &&
+          incoming().ownerId == existing().ownerId &&
+          (isBusinessOwner(businessId) || isAdmin());
+        allow delete: if isValidId(businessId) && isValidId(serviceId) && (isBusinessOwner(businessId) || isAdmin());
+      }
+
+      // Customers subcollection
+      match /customers/{customerId} {
+        allow get: if isValidId(businessId) && isValidId(customerId) && (isBusinessMember(businessId) || isAdmin());
+        allow list: if isValidId(businessId) && (isBusinessMember(businessId) || isAdmin());
+        allow create: if isValidId(businessId) && isValidId(customerId) && isValidCustomer(incoming()) &&
+          incoming().businessId == businessId && (isBusinessOwner(businessId) || isAdmin());
+        allow update: if isValidId(businessId) && isValidId(customerId) && isValidCustomer(incoming()) &&
+          incoming().businessId == existing().businessId &&
+          incoming().ownerId == existing().ownerId &&
+          (isBusinessOwner(businessId) || isAdmin());
+        allow delete: if isValidId(businessId) && isValidId(customerId) && (isBusinessOwner(businessId) || isAdmin());
+      }
+
+      // Quotations subcollection
+      match /quotations/{quotationId} {
+        allow get: if isValidId(businessId) && isValidId(quotationId) && (isBusinessMember(businessId) || isAdmin());
+        allow list: if isValidId(businessId) && (isBusinessMember(businessId) || isAdmin());
+        allow create: if isValidId(businessId) && isValidId(quotationId) && isValidQuotation(incoming()) &&
+          incoming().businessId == businessId && (isBusinessOwner(businessId) || isAdmin());
+        allow update: if isValidId(businessId) && isValidId(quotationId) && isValidQuotation(incoming()) &&
+          incoming().businessId == existing().businessId &&
+          incoming().ownerId == existing().ownerId &&
+          (isBusinessOwner(businessId) || isAdmin());
+        allow delete: if isValidId(businessId) && isValidId(quotationId) && (isBusinessOwner(businessId) || isAdmin());
+      }
+
+      // Invoices subcollection
+      match /invoices/{invoiceId} {
+        allow get: if isValidId(businessId) && isValidId(invoiceId) && (isBusinessMember(businessId) || isAdmin());
+        allow list: if isValidId(businessId) && (isBusinessMember(businessId) || isAdmin());
+        allow create: if isValidId(businessId) && isValidId(invoiceId) && isValidInvoice(incoming()) &&
+          incoming().businessId == businessId && (isBusinessOwner(businessId) || isAdmin());
+        allow update: if isValidId(businessId) && isValidId(invoiceId) && isValidInvoice(incoming()) &&
+          incoming().businessId == existing().businessId &&
+          incoming().ownerId == existing().ownerId &&
+          (isBusinessOwner(businessId) || isAdmin());
+        allow delete: if isValidId(businessId) && isValidId(invoiceId) && (isBusinessOwner(businessId) || isAdmin());
+      }
+
+      // Jobs subcollection
+      match /jobs/{jobId} {
+        allow get: if isValidId(businessId) && isValidId(jobId) && (isBusinessMember(businessId) || isAdmin());
+        allow list: if isValidId(businessId) && (isBusinessMember(businessId) || isAdmin());
+        allow create: if isValidId(businessId) && isValidId(jobId) && isValidJob(incoming()) &&
+          incoming().businessId == businessId && (isBusinessOwner(businessId) || isAdmin());
+        allow update: if isValidId(businessId) && isValidId(jobId) && isValidJob(incoming()) &&
+          incoming().businessId == existing().businessId &&
+          incoming().ownerId == existing().ownerId && (
+            isBusinessOwner(businessId) ||
+            isAdmin() ||
+            (
+              isBusinessMember(businessId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'photoUrl', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(businessId) && isValidId(jobId) && (isBusinessOwner(businessId) || isAdmin());
+      }
+
+      // Customer payments subcollection
+      match /payments/{paymentId} {
+        allow get: if isValidId(businessId) && isValidId(paymentId) && (isBusinessMember(businessId) || isAdmin());
+        allow list: if isValidId(businessId) && (isBusinessMember(businessId) || isAdmin());
+        allow create: if isValidId(businessId) && isValidId(paymentId) && isValidCustomerPayment(incoming()) &&
+          incoming().businessId == businessId &&
+          incoming().recordedType == 'manual_recorded' &&
+          (isBusinessOwner(businessId) || isAdmin());
+        allow update, delete: if isAdmin() && isValidId(businessId) && isValidId(paymentId);
+      }
+    }
+
+    // ---------- Public Profiles (non-PII booking page directory) ----------
+    match /publicProfiles/{slug} {
+      allow get: if slug is string && slug.size() >= 2 && slug.size() <= 80 && slug.matches('^[a-z0-9-]+$');
+      allow list: if false;
+      allow create: if isSignedIn() && slug.matches('^[a-z0-9-]+$') && isValidPublicProfile(incoming()) &&
+        incoming().slug == slug && incoming().ownerId == request.auth.uid &&
+        isBusinessOwner(incoming().businessId);
+      allow update: if isSignedIn() && slug.matches('^[a-z0-9-]+$') && isValidPublicProfile(incoming()) &&
+        incoming().slug == slug && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().ownerId == existing().ownerId && incoming().businessId == existing().businessId)
+        );
+      allow delete: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---------- Public Booking Requests ----------
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(bookingId) && isValidBooking(incoming()) &&
+        incoming().status == 'new' &&
+        exists(/databases/$(database)/documents/publicProfiles/$(incoming().businessSlug)) &&
+        get(/databases/$(database)/documents/publicProfiles/$(incoming().businessSlug)).data.bookingEnabled == true &&
+        get(/databases/$(database)/documents/publicProfiles/$(incoming().businessSlug)).data.businessId == incoming().businessId &&
+        get(/databases/$(database)/documents/publicProfiles/$(incoming().businessSlug)).data.ownerId == incoming().ownerId;
+      allow update: if isSignedIn() && isValidId(bookingId) && isValidBooking(incoming()) && (
+        isAdmin() ||
+        (
+          existing().ownerId == request.auth.uid &&
+          incoming().businessId == existing().businessId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().businessSlug == existing().businessSlug &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        )
+      );
+      allow delete: if isSignedIn() && isValidId(bookingId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---------- Platform Subscriptions (Paystack payments) ----------
+    match /subscriptions/{subscriptionId} {
+      allow get: if isSignedIn() && isValidId(subscriptionId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(subscriptionId) && isValidSubscription(incoming()) && (
+        isAdmin() ||
+        (
+          incoming().ownerId == request.auth.uid &&
+          incoming().status == 'pending' &&
+          incoming().verifiedByServer == false &&
+          isBusinessOwner(incoming().businessId)
+        )
+      );
+      allow update, delete: if isAdmin() && isValidId(subscriptionId);
+    }
+
+    // ---------- Affiliates ----------
+    match /affiliates/{affiliateId} {
+      allow get: if isSignedIn() && isValidId(affiliateId) && (request.auth.uid == affiliateId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(affiliateId) && request.auth.uid == affiliateId &&
+        isValidAffiliate(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().commissionRate == 15 &&
+        incoming().totalReferred == 0 &&
+        incoming().totalEarnedNgn == 0 &&
+        incoming().totalPaidNgn == 0 &&
+        incoming().pendingWithdrawalNgn == 0;
+      allow update: if isSignedIn() && isValidId(affiliateId) && isValidAffiliate(incoming()) && (
+        isAdmin() ||
+        (
+          request.auth.uid == affiliateId &&
+          incoming().uid == existing().uid &&
+          incoming().code == existing().code &&
+          incoming().status == existing().status &&
+          incoming().commissionRate == existing().commissionRate &&
+          incoming().totalReferred == existing().totalReferred &&
+          incoming().totalEarnedNgn == existing().totalEarnedNgn &&
+          incoming().totalPaidNgn == existing().totalPaidNgn &&
+          incoming().pendingWithdrawalNgn == existing().pendingWithdrawalNgn &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['bankName', 'accountNumber', 'accountName', 'updatedAt'])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(affiliateId);
+    }
+
+    // ---------- Referrals ----------
+    match /referrals/{referralId} {
+      allow get: if isSignedIn() && isValidId(referralId) && (existing().affiliateUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().affiliateUid == request.auth.uid || isAdmin());
+      allow create, update, delete: if isAdmin() && isValidId(referralId);
+    }
+
+    // ---------- Withdrawals ----------
+    match /withdrawals/{withdrawalId} {
+      allow get: if isSignedIn() && isValidId(withdrawalId) && (existing().affiliateUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().affiliateUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(withdrawalId) && isValidWithdrawal(incoming()) &&
+        incoming().affiliateUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        exists(/databases/$(database)/documents/affiliates/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/affiliates/$(request.auth.uid)).data.status == 'approved';
+      allow update, delete: if isAdmin() && isValidId(withdrawalId);
+    }
+
+    // ---------- Platform Config ----------
+    match /platformConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'settings';
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(configId) && isValidPlatformConfig(incoming());
+      allow delete: if false;
+    }
+
+    // ---------- Audit Logs ----------
+    match /auditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // ---------- Support Tickets ----------
+    match /supportTickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(ticketId) && isValidSupportTicket(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'open';
+      allow update, delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    // ---------- Refund Requests ----------
+    match /refundRequests/{refundId} {
+      allow get: if isSignedIn() && isValidId(refundId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(refundId) && isValidRefundRequest(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        isBusinessOwner(incoming().businessId);
+      allow update, delete: if isAdmin() && isValidId(refundId);
+    }
+
+    // ---------- System Events ----------
+    match /systemEvents/{eventId} {
+      allow get, list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(eventId) && isValidSystemEvent(incoming()) &&
+        (!('actorUid' in incoming()) || incoming().actorUid == request.auth.uid);
+      allow update, delete: if false;
+    }
+
+    // ---------- Affiliate Clicks (Non-PII, read only by matching affiliate or admin) ----------
+    match /affiliateClicks/{clickId} {
+      allow get, list: if isSignedIn() && (
+        isAdmin() ||
+        (exists(/databases/$(database)/documents/affiliates/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/affiliates/$(request.auth.uid)).data.code == existing().affiliateCode)
+      );
+      allow create: if isValidId(clickId) && isValidAffiliateClick(incoming());
+      allow update, delete: if false;
+    }
+
+    // ---------- Confidential Admin Config (NEVER readable by ordinary customers) ----------
+    match /adminConfig/{configId} {
+      allow get, list, create, update: if isAdmin() && isValidId(configId) && isValidAdminConfig(incoming());
+      allow delete: if false;
+    }
+
+    // ---------- Startup Connection Check ----------
+    match /test/{docId} {
+      allow get: if false;
+    }
+  }
+}

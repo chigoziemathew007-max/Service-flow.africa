@@ -1,0 +1,6 @@
+{
+  "name": "ServiceFlow Africa",
+  "description": "Run Your Service Business. Get Paid. Grow Faster. Business management SaaS for African service providers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

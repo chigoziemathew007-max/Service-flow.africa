@@ -1,0 +1,472 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "activeBusinessId": { "type": "string", "maxLength": 128 },
+        "referredByCode": { "type": "string", "maxLength": 40 },
+        "suspended": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "suspended", "createdAt", "updatedAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Private business workspace record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "slug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9-]+$" },
+        "category": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "enum": ["NG", "GH", "KE", "UG", "ZA"] },
+        "currency": { "type": "string", "enum": ["NGN", "GHS", "KES", "UGX", "ZAR"] },
+        "address": { "type": "string", "maxLength": 240 },
+        "city": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "rcNumber": { "type": "string", "maxLength": 60 },
+        "workingHours": { "type": "string", "maxLength": 160 },
+        "logoUrl": { "type": "string", "maxLength": 150000 },
+        "bankName": { "type": "string", "maxLength": 80 },
+        "accountName": { "type": "string", "maxLength": 120 },
+        "accountNumber": { "type": "string", "maxLength": 40 },
+        "paymentInstructions": { "type": "string", "maxLength": 400 },
+        "planId": { "type": "string", "enum": ["free", "starter", "professional", "business", "founding"] },
+        "subscriptionStatus": { "type": "string", "enum": ["free", "active", "past_due", "cancelled", "expired", "suspended"] },
+        "subscriptionExpiresAt": { "type": "string", "format": "date-time" },
+        "graceEndsAt": { "type": "string", "format": "date-time" },
+        "cancelAtPeriodEnd": { "type": "boolean" },
+        "cancelledAt": { "type": "string", "format": "date-time" },
+        "planDowngradeTo": { "type": "string", "enum": ["free", "starter", "professional", "business", "founding"] },
+        "foundingOfferClaimed": { "type": "boolean" },
+        "bookingEnabled": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "suspended": { "type": "boolean" },
+        "quoteSeq": { "type": "number" },
+        "invoiceSeq": { "type": "number" },
+        "referredByCode": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "slug", "category", "country", "currency", "planId", "subscriptionStatus", "foundingOfferClaimed", "bookingEnabled", "onboardingCompleted", "suspended", "quoteSeq", "invoiceSeq", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "CRM customer record scoped to a business.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "totalBilled": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "outstandingBalance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "name", "phone", "totalBilled", "totalPaid", "outstandingBalance", "createdAt", "updatedAt"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Customer quotation document with bounded line items.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "quoteNumber": { "type": "string", "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "taxRate": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "total": { "type": "number" },
+        "expiryDate": { "type": "string", "maxLength": 40 },
+        "terms": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["draft", "sent", "accepted", "rejected", "expired"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "quoteNumber", "customerId", "customerName", "items", "subtotal", "discount", "taxRate", "taxAmount", "total", "status", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Customer invoice and receipt tracking record.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "taxRate": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "total": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "paymentInstructions": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["draft", "sent", "partial", "paid", "overdue", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "invoiceNumber", "customerId", "customerName", "items", "subtotal", "discount", "taxRate", "taxAmount", "total", "amountPaid", "balanceDue", "status", "createdAt", "updatedAt"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "Field service job and appointment record.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "assigneeId": { "type": "string", "maxLength": 128 },
+        "assigneeName": { "type": "string", "maxLength": 120 },
+        "scheduledDate": { "type": "string", "maxLength": 40 },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["Pending", "Scheduled", "In Progress", "Completed", "Cancelled"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "photoUrl": { "type": "string", "maxLength": 250000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "title", "customerName", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "CustomerPayment": {
+      "title": "CustomerPayment",
+      "description": "Payment recorded against a customer invoice (distinct from platform subscription payments).",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["NGN", "GHS", "KES", "UGX", "ZAR"] },
+        "method": { "type": "string", "maxLength": 60 },
+        "reference": { "type": "string", "maxLength": 120 },
+        "recordedType": { "type": "string", "enum": ["manual_recorded", "verified_gateway"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "paidAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "invoiceId", "invoiceNumber", "customerId", "customerName", "amount", "currency", "method", "recordedType", "paidAt", "createdAt"]
+    },
+    "BusinessMember": {
+      "title": "BusinessMember",
+      "description": "Employee or team member with role-based permissions.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["Owner", "Administrator", "Manager", "Employee"] },
+        "status": { "type": "string", "enum": ["active", "invited", "inactive"] },
+        "memberUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "name", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "BusinessService": {
+      "title": "BusinessService",
+      "description": "Service catalog item shown on public booking pages.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "price": { "type": "number" },
+        "duration": { "type": "string", "maxLength": 60 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "name", "price", "active", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public non-PII business booking page directory record.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "enum": ["NG", "GH", "KE", "UG", "ZA"] },
+        "currency": { "type": "string", "enum": ["NGN", "GHS", "KES", "UGX", "ZAR"] },
+        "city": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "workingHours": { "type": "string", "maxLength": 160 },
+        "logoUrl": { "type": "string", "maxLength": 150000 },
+        "bookingEnabled": { "type": "boolean" },
+        "services": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "slug", "name", "category", "country", "currency", "bookingEnabled", "services", "updatedAt"]
+    },
+    "BookingRequest": {
+      "title": "BookingRequest",
+      "description": "Incoming customer booking request from a public booking page.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "businessSlug": { "type": "string", "maxLength": 80 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "serviceName": { "type": "string", "maxLength": 120 },
+        "preferredDate": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["new", "confirmed", "converted", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "businessSlug", "customerName", "customerPhone", "serviceName", "preferredDate", "status", "createdAt", "updatedAt"]
+    },
+    "SubscriptionRecord": {
+      "title": "SubscriptionRecord",
+      "description": "Platform subscription payment transaction record.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "enum": ["starter", "professional", "business", "founding"] },
+        "amountNgn": { "type": "number" },
+        "amountKobo": { "type": "number" },
+        "currency": { "type": "string", "enum": ["NGN"] },
+        "reference": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "success", "failed", "abandoned", "refunded"] },
+        "verifiedByServer": { "type": "boolean" },
+        "gateway": { "type": "string", "enum": ["paystack"] },
+        "periodDays": { "type": "number" },
+        "referredByCode": { "type": "string", "maxLength": 40 },
+        "isDirectCustomer": { "type": "boolean" },
+        "ownerRevenueNgn": { "type": "number" },
+        "affiliateCommissionNgn": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "planId", "amountNgn", "amountKobo", "currency", "reference", "status", "verifiedByServer", "gateway", "periodDays", "createdAt", "updatedAt"]
+    },
+    "Affiliate": {
+      "title": "Affiliate",
+      "description": "Affiliate programme membership record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "code": { "type": "string", "maxLength": 40, "pattern": "^[A-Z0-9-]+$" },
+        "status": { "type": "string", "enum": ["pending", "approved", "suspended"] },
+        "commissionRate": { "type": "number" },
+        "totalReferred": { "type": "number" },
+        "totalEarnedNgn": { "type": "number" },
+        "totalPaidNgn": { "type": "number" },
+        "pendingWithdrawalNgn": { "type": "number" },
+        "bankName": { "type": "string", "maxLength": 80 },
+        "accountNumber": { "type": "string", "maxLength": 40 },
+        "accountName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "code", "status", "commissionRate", "totalReferred", "totalEarnedNgn", "totalPaidNgn", "pendingWithdrawalNgn", "createdAt", "updatedAt"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Affiliate referral tracking and conversion record.",
+      "type": "object",
+      "properties": {
+        "affiliateUid": { "type": "string", "maxLength": 128 },
+        "affiliateCode": { "type": "string", "maxLength": 40 },
+        "referredBusinessId": { "type": "string", "maxLength": 128 },
+        "referredBusinessName": { "type": "string", "maxLength": 120 },
+        "planId": { "type": "string", "maxLength": 40 },
+        "grossAmountNgn": { "type": "number" },
+        "commissionAmountNgn": { "type": "number" },
+        "status": { "type": "string", "enum": ["signed_up", "converted", "paid", "ineligible"] },
+        "eligibleUntil": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["affiliateUid", "affiliateCode", "referredBusinessId", "referredBusinessName", "planId", "grossAmountNgn", "commissionAmountNgn", "status", "createdAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "Affiliate payout withdrawal request.",
+      "type": "object",
+      "properties": {
+        "affiliateUid": { "type": "string", "maxLength": 128 },
+        "affiliateEmail": { "type": "string", "maxLength": 160 },
+        "amountNgn": { "type": "number" },
+        "bankName": { "type": "string", "maxLength": 80 },
+        "accountNumber": { "type": "string", "maxLength": 40 },
+        "accountName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "approved", "paid", "rejected"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "transferReference": { "type": "string", "maxLength": 120 },
+        "payoutMethod": { "type": "string", "enum": ["paystack_transfer", "manual_bank_transfer"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["affiliateUid", "affiliateEmail", "amountNgn", "bankName", "accountNumber", "accountName", "status", "createdAt", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Platform support information and offer settings.",
+      "type": "object",
+      "properties": {
+        "supportEmail": { "type": "string", "maxLength": 160 },
+        "supportPhone": { "type": "string", "maxLength": 40 },
+        "supportWhatsApp": { "type": "string", "maxLength": 40 },
+        "foundingOfferLimit": { "type": "number" },
+        "foundingOfferClaimed": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["supportEmail", "foundingOfferLimit", "foundingOfferClaimed", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Administrator security and operational audit log.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetType": { "type": "string", "maxLength": 60 },
+        "details": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "targetId", "targetType", "details", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Tracked customer support ticket for unresolved issues.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 160 },
+        "subject": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["open", "in_review", "resolved", "closed"] },
+        "adminReply": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "userEmail", "subject", "category", "message", "status", "createdAt", "updatedAt"]
+    },
+    "RefundRequest": {
+      "title": "RefundRequest",
+      "description": "Customer refund request pending verified review.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 160 },
+        "reference": { "type": "string", "maxLength": 120 },
+        "amountNgn": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "processed"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessId", "userEmail", "reference", "amountNgn", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "SystemEvent": {
+      "title": "SystemEvent",
+      "description": "Operational health and diagnostic event log.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["auth", "database", "payment", "webhook", "subscription", "security"] },
+        "severity": { "type": "string", "enum": ["info", "warning", "error", "critical"] },
+        "message": { "type": "string", "maxLength": 300 },
+        "context": { "type": "string", "maxLength": 600 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "severity", "message", "createdAt"]
+    },
+    "AffiliateClick": {
+      "title": "AffiliateClick",
+      "description": "Deduplicated non-PII affiliate referral link click event.",
+      "type": "object",
+      "properties": {
+        "affiliateCode": { "type": "string", "maxLength": 40, "pattern": "^[A-Z0-9-]+$" },
+        "landingPath": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["affiliateCode", "landingPath", "createdAt"]
+    },
+    "AdminConfig": {
+      "title": "AdminConfig",
+      "description": "Confidential administrator-only commission and payout settings.",
+      "type": "object",
+      "properties": {
+        "defaultAffiliateCommissionRate": { "type": "number" },
+        "autoTransfersEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["defaultAffiliateCommissionRate", "autoTransfersEnabled", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Private user account profiles." },
+    "/businesses/{businessId}": { "schema": { "$ref": "#/entities/Business" }, "description": "Business workspace root documents." },
+    "/businesses/{businessId}/members/{memberId}": { "schema": { "$ref": "#/entities/BusinessMember" }, "description": "Business team members and roles." },
+    "/businesses/{businessId}/services/{serviceId}": { "schema": { "$ref": "#/entities/BusinessService" }, "description": "Service catalog entries." },
+    "/businesses/{businessId}/customers/{customerId}": { "schema": { "$ref": "#/entities/Customer" }, "description": "CRM customer records." },
+    "/businesses/{businessId}/quotations/{quotationId}": { "schema": { "$ref": "#/entities/Quotation" }, "description": "Customer quotations." },
+    "/businesses/{businessId}/invoices/{invoiceId}": { "schema": { "$ref": "#/entities/Invoice" }, "description": "Customer invoices." },
+    "/businesses/{businessId}/jobs/{jobId}": { "schema": { "$ref": "#/entities/Job" }, "description": "Jobs and appointments." },
+    "/businesses/{businessId}/payments/{paymentId}": { "schema": { "$ref": "#/entities/CustomerPayment" }, "description": "Customer invoice payment records." },
+    "/publicProfiles/{slug}": { "schema": { "$ref": "#/entities/PublicProfile" }, "description": "Public non-PII booking page profiles." },
+    "/bookings/{bookingId}": { "schema": { "$ref": "#/entities/BookingRequest" }, "description": "Customer booking requests." },
+    "/subscriptions/{subscriptionId}": { "schema": { "$ref": "#/entities/SubscriptionRecord" }, "description": "Platform Paystack subscription payments." },
+    "/affiliates/{affiliateId}": { "schema": { "$ref": "#/entities/Affiliate" }, "description": "Affiliate accounts." },
+    "/affiliateClicks/{clickId}": { "schema": { "$ref": "#/entities/AffiliateClick" }, "description": "Referral link click logs." },
+    "/referrals/{referralId}": { "schema": { "$ref": "#/entities/Referral" }, "description": "Affiliate referrals." },
+    "/withdrawals/{withdrawalId}": { "schema": { "$ref": "#/entities/WithdrawalRequest" }, "description": "Affiliate withdrawal requests." },
+    "/platformConfig/{configId}": { "schema": { "$ref": "#/entities/PlatformConfig" }, "description": "Public support metadata and founding offer counter." },
+    "/adminConfig/{configId}": { "schema": { "$ref": "#/entities/AdminConfig" }, "description": "Confidential admin-only commission and payout settings." },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Admin audit trail." },
+    "/supportTickets/{ticketId}": { "schema": { "$ref": "#/entities/SupportTicket" }, "description": "Tracked customer support tickets." },
+    "/refundRequests/{refundId}": { "schema": { "$ref": "#/entities/RefundRequest" }, "description": "Customer refund requests pending review." },
+    "/systemEvents/{eventId}": { "schema": { "$ref": "#/entities/SystemEvent" }, "description": "Operational health and diagnostic events." }
+  }
+}
